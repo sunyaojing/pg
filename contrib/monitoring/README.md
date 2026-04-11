@@ -10,11 +10,11 @@ PostgreSQL 10+ (requires `backend_type`, `wait_event_type` columns in `pg_stat_a
 
 | File | Description |
 |------|-------------|
-| `pg_session_monitor.sql` | 4 SQL statements covering all 11 metric categories |
+| `pg_session_monitor.sql` | 5 SQL statements covering all 11 metric categories |
 
 ## Metrics Coverage
 
-All metrics are collected using **4 SQL statements** (the theoretical minimum given the mix of aggregate counters and detail rows):
+All metrics are collected using **5 SQL statements**:
 
 ### Query 1 — Aggregate Counters (single row, single round-trip)
 
@@ -27,7 +27,6 @@ All metrics are collected using **4 SQL statements** (the theoretical minimum gi
 | 5 | Long query count (> 120s) | `long_query_count` |
 | 6 | Long transaction count (> 60s) | `long_txn_count` |
 | 7 | Waiting sessions | `waiting_sessions` |
-| 11 | Client distribution (IP + app) | `client_distribution` (JSONB) |
 
 ### Query 2 — Long Idle-in-Transaction Detail (metric 8)
 
@@ -40,6 +39,16 @@ Top 100 active queries running for more than 120 seconds, ordered by duration de
 ### Query 4 — Long Transaction Detail (metric 10)
 
 Top 100 open transactions older than 60 seconds, ordered by duration descending.
+
+### Query 5 — Client Connection Distribution (metric 11)
+
+One row per (client IP, application name) combination with connection count, sorted by count descending.
+
+| Column | Description |
+|--------|-------------|
+| `client_addr` | Client IP address (or `local` for unix-domain connections) |
+| `application_name` | Application name reported by the client |
+| `connection_count` | Number of connections from this IP + app combination |
 
 ## Usage
 
@@ -60,8 +69,8 @@ Default thresholds are embedded in the SQL. Adjust by editing the constants:
 
 | Parameter | Default | Location |
 |-----------|---------|----------|
-| Idle-in-transaction threshold | 300 seconds | Query 1 CTE + Query 2 WHERE |
-| Long query threshold | 120 seconds | Query 1 CTE + Query 3 WHERE |
-| Long transaction threshold | 60 seconds | Query 1 CTE + Query 4 WHERE |
+| Idle-in-transaction threshold | 300 seconds | Query 1 FILTER + Query 2 WHERE |
+| Long query threshold | 120 seconds | Query 1 FILTER + Query 3 WHERE |
+| Long transaction threshold | 60 seconds | Query 1 FILTER + Query 4 WHERE |
 | Detail row limit | 100 | Queries 2-4 LIMIT |
 | Query text truncation | 200 chars | Queries 2-4 `LEFT(query, 200)` |
