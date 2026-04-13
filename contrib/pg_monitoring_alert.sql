@@ -1,13 +1,14 @@
 -- ============================================================================
--- PostgreSQL 13 Session/Connection Monitoring & Alert SQL
+-- PostgreSQL 13 Monitoring & Alert SQL
 -- ============================================================================
 --
--- All metrics are derived from pg_stat_activity.
--- Only 3 SQL statements are needed to collect all 11 metrics:
---
+-- Part A  — Session / Connection metrics (pg_stat_activity)
 --   Query 1 : Items 1-7   (aggregate counts, single row)
 --   Query 2 : Items 8-10  (detail rows for long idle txn / long query / long txn)
 --   Query 3 : Item  11    (client connection distribution)
+--
+-- Part B  — Lock & Wait metrics (pg_locks, pg_stat_database, GUC)
+--   Query 4 : Items 1-4   (lock counts, deadlocks, timeout settings)
 --
 -- Prerequisites: the executing role must be a superuser or a member of
 --   pg_read_all_stats to see all sessions; otherwise only the role's own
@@ -177,3 +178,40 @@ WHERE backend_type = 'client backend'
 GROUP BY client_addr, application_name
 ORDER BY connection_count DESC
 LIMIT 100;
+
+
+-- ############################################################################
+-- Part B : Lock & Wait Metrics
+-- ############################################################################
+
+
+-- ============================================================================
+-- Query 4 : Lock aggregate counts + deadlocks + timeout settings (Items 1-4)
+-- ============================================================================
+-- Returns a single row:
+--
+--   lock_waiting_sessions  : 1. sessions blocked waiting for a lock (granted = false)
+--   deadlocks              : 2. cumulative deadlock count (current database, since stats reset)
+--   total_locks            : 3. total locks currently held + awaited
+--   lock_timeout_ms        : 4. current lock_timeout setting (milliseconds, 0 = disabled)
+--   deadlock_timeout_ms    : 4. current deadlock_timeout setting (milliseconds)
+--
+-- pg_locks is a snapshot of the lock manager; pg_stat_database provides
+-- cumulative counters; current_setting() reads GUC values.
+-- All combined via scalar sub-selects so only ONE statement is needed.
+-- ============================================================================
+
+SELECT
+    (SELECT count(*)
+     FROM pg_locks
+     WHERE NOT granted)                             AS lock_waiting_sessions,
+
+    (SELECT deadlocks
+     FROM pg_stat_database
+     WHERE datname = current_database())            AS deadlocks,
+
+    (SELECT count(*)
+     FROM pg_locks)                                 AS total_locks,
+
+    current_setting('lock_timeout')                 AS lock_timeout,
+    current_setting('deadlock_timeout')              AS deadlock_timeout;
